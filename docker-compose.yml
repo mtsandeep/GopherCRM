@@ -33,9 +33,42 @@ services:
     # ports:
     #   - "3306:3306"
 
+  # One-time admin bootstrap; exits 0 when the admin already exists.
+  bootstrap:
+    build: .
+    entrypoint: ["/usr/bin/tini", "--"]
+    command:
+      - sh
+      - -c
+      - |
+        if out=$$(create-admin -non-interactive -email "$$ADMIN_EMAIL" -name "$$ADMIN_NAME" -password "$$ADMIN_PASSWORD" 2>&1); then
+          echo "$$out"
+        elif echo "$$out" | grep -q "already exists"; then
+          echo "admin already exists - skipping"
+        else
+          echo "$$out" >&2
+          exit 1
+        fi
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: gocrm
+      DB_USER: gocrm
+      DB_PASSWORD: ${DB_PASSWORD:-gocrm-dev-password}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 random chars, e.g. openssl rand -base64 32)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe!2345}
+    restart: "no"
+
   backend:
     build: .
     depends_on:
+      bootstrap:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     environment:
@@ -82,6 +115,23 @@ services:
         condition: service_healthy
     ports:
       - "${UI_PORT:-3000}:80"
+
+  # Seeds demo data over the API on a fresh install; no-op when data exists.
+  # Edit seed/demo-data.json to extend the dataset.
+  seed:
+    build: .
+    labels:
+      litebin.oneshot: "true"
+    entrypoint: ["/usr/bin/tini", "--"]
+    command: ["seed-demo"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      SEED_API: http://backend:8080
+      SEED_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      SEED_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe!2345}
+    restart: "no"
 
 volumes:
   db_data:

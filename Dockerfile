@@ -27,7 +27,8 @@ RUN go mod download
 COPY . .
 
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gophercrm ./cmd \
-    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/create-admin ./cmd/create-admin
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/create-admin ./cmd/create-admin \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seed-demo ./cmd/seed-demo
 
 # Downloads and checks the browser. It runs on the build platform, so the
 # zip of the other architecture needs no emulation; curl and unzip stay in
@@ -105,7 +106,8 @@ RUN printf '%s\n' '#!/bin/sh' 'exec /opt/chrome-headless-shell/chrome-headless-s
 # a full Chrome or Chromium, or of a launcher for one, is accepted as well.
 ENV QUOTE_PDF_CHROME_PATH=/usr/local/bin/quote-pdf-browser
 
-COPY --from=build /out/gophercrm /out/create-admin /usr/local/bin/
+COPY --from=build /out/gophercrm /out/create-admin /out/seed-demo /usr/local/bin/
+COPY seed/demo-data.json /seed/demo-data.json
 
 # Default home for a SQLite database file (DB_PATH=/data/gophercrm.db). It has
 # to exist and be owned by the app user before the USER switch: a named volume
